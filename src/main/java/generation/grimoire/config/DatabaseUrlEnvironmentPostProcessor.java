@@ -1,6 +1,7 @@
 package generation.grimoire.config;
 
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -82,6 +83,7 @@ public class DatabaseUrlEnvironmentPostProcessor implements EnvironmentPostProce
 
         if (!overrides.isEmpty()) {
             environment.getPropertySources().addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, overrides));
+            ConfigurationPropertySources.attach(environment);
         }
     }
 
@@ -162,7 +164,7 @@ public class DatabaseUrlEnvironmentPostProcessor implements EnvironmentPostProce
     private static String findExplicitOverride(ConfigurableEnvironment env, String propKey, String envKey) {
         for (PropertySource<?> ps : env.getPropertySources()) {
             String sourceName = ps.getName();
-            if (sourceName != null && sourceName.startsWith("Config resource")) {
+            if (sourceName != null && (sourceName.startsWith("Config resource") || "configurationProperties".equals(sourceName))) {
                 continue;
             }
             Object v = ps.getProperty(propKey);

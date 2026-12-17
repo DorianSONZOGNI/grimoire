@@ -2,9 +2,13 @@ package generation.grimoire.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,6 +16,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DatabaseUrlEnvironmentPostProcessorTest {
 
     private final DatabaseUrlEnvironmentPostProcessor processor = new DatabaseUrlEnvironmentPostProcessor();
+
+    @Test
+    void isRegisteredInSpringFactoriesForSpringBoot3() {
+        List<EnvironmentPostProcessor> processors = SpringFactoriesLoader
+                .forDefaultResourceLocation(getClass().getClassLoader())
+                .load(EnvironmentPostProcessor.class);
+
+        assertThat(processors)
+                .anyMatch(p -> p instanceof DatabaseUrlEnvironmentPostProcessor);
+    }
 
     @Test
     void convertsRenderInternalDatabaseUrlWithoutPort() {
@@ -94,5 +108,27 @@ class DatabaseUrlEnvironmentPostProcessorTest {
 
         assertThat(envJdbcSslTrue.getProperty("spring.datasource.url"))
                 .isEqualTo("jdbc:postgresql://pg-grimoire.a.aivencloud.com:25060/defaultdb?ssl=true&sslmode=require");
+    }
+
+    @Test
+    void overridesApplicationPropertiesEvenWhenConfigurationPropertiesSourceIsAttached() {
+        MockEnvironment env = new MockEnvironment();
+        env.getPropertySources().addLast(new MapPropertySource(
+                "Config resource 'class path resource [application.properties]' via location 'optional:classpath:/'",
+                Map.of(
+                        "spring.datasource.url", "jdbc:postgresql://localhost:5432/grimoire",
+                        "spring.datasource.username", "postgres",
+                        "spring.datasource.password", "postgres"
+                )
+        ));
+        env.setProperty("DATABASE_URL", "postgres://avnadmin:AVNS_secret@pg-3dfa2581-grimoire.d.aivencloud.com:12685/defaultdb?sslmode=require");
+        ConfigurationPropertySources.attach(env);
+
+        processor.postProcessEnvironment(env, new SpringApplication());
+
+        assertThat(env.getProperty("spring.datasource.url"))
+                .isEqualTo("jdbc:postgresql://pg-3dfa2581-grimoire.d.aivencloud.com:12685/defaultdb?sslmode=require");
+        assertThat(env.getProperty("spring.datasource.username")).isEqualTo("avnadmin");
+        assertThat(env.getProperty("spring.datasource.password")).isEqualTo("AVNS_secret");
     }
 }

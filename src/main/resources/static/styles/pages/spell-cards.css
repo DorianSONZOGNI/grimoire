@@ -1,7 +1,14 @@
+.spells-catalog-scope {
+    container: spells-catalog / inline-size;
+    width: 100%;
+    min-width: 0;
+}
+
 .spells-list{
-            display: flex;
-            flex-direction: column;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
             gap: 1rem;
+            align-content: start;
             max-height: 700px;
             overflow-y: auto;
             padding: 1rem;
@@ -11,10 +18,41 @@
             /* compense le padding visuellement pour l'alignement */
         }
 
+@container spells-catalog (inline-size >= 680px) {
+    .spells-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.15rem;
+    }
+
+    .grimoire-main.single-col .spell-card {
+        grid-column: span 1;
+    }
+}
+
+@container spells-catalog (inline-size >= 1060px) {
+    .spells-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.15rem;
+    }
+
+    .spell-card {
+        grid-column: span 1;
+    }
+}
+
 .spells-list.full-mode {
             max-height: none;
             overflow-y: visible;
         }
+
+@media (max-width: 1024px) {
+    .spells-list {
+        max-height: none;
+        overflow-y: visible;
+        margin: 0;
+        padding: 0.25rem 0 1.5rem;
+    }
+}
 
 .spells-list::-webkit-scrollbar{
             width: 6px;
@@ -30,6 +68,7 @@
         }
 
 .spell-card{
+            grid-column: 1 / -1;
             border-radius: 12px;
             padding: 1.2rem;
             transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease, border-color 0.4s ease, background 0.4s ease;
@@ -38,6 +77,8 @@
             gap: 0.8rem;
             position: relative;
             z-index: 1;
+            min-width: 0;
+            overflow-wrap: break-word;
 
             --card-glow-alpha: 0;
             --card-border-alpha: 0.08;
@@ -48,13 +89,15 @@
             box-shadow: 0 4px 20px rgba(var(--spell-rgb), var(--card-glow-alpha));
         }
 
-.spell-card:hover{
-            z-index: 10;
-            --card-glow-alpha: 0.05;
-            --card-border-alpha: 0.2;
-            --card-bg-alpha: 0.04;
-            transform: translateY(-2px);
-        }
+@media (hover: hover) {
+    .spell-card:hover{
+        z-index: 10;
+        --card-glow-alpha: 0.05;
+        --card-border-alpha: 0.2;
+        --card-bg-alpha: 0.04;
+        transform: translateY(-2px);
+    }
+}
 
 /* Lvl 2: Subtile (More border presence) */
         .spell-card-lvl-2{
@@ -62,11 +105,13 @@
             --card-bg-alpha: 0.04;
         }
 
-.spell-card-lvl-2:hover{
-            --card-glow-alpha: 0.15;
-            --card-border-alpha: 0.4;
-            transform: translateY(-3px) scale(1.005);
-        }
+@media (hover: hover) {
+    .spell-card-lvl-2:hover{
+        --card-glow-alpha: 0.15;
+        --card-border-alpha: 0.4;
+        transform: translateY(-2px);
+    }
+}
 
 /* Lvl 3: Advanced (Noticeable tint & glow) */
         .spell-card-lvl-3{
@@ -75,11 +120,13 @@
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 20px rgba(var(--spell-rgb), var(--card-glow-alpha));
         }
 
-.spell-card-lvl-3:hover{
-            --card-glow-alpha: 0.25;
-            --card-border-alpha: 0.55;
-            transform: translateY(-4px) scale(1.01);
-        }
+@media (hover: hover) {
+    .spell-card-lvl-3:hover{
+        --card-glow-alpha: 0.25;
+        --card-border-alpha: 0.55;
+        transform: translateY(-3px);
+    }
+}
 
 /* Lvl 4: Master (Strong presence, brighter border) */
         .spell-card-lvl-4{
@@ -88,11 +135,13 @@
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 25px rgba(var(--spell-rgb), var(--card-glow-alpha));
         }
 
-.spell-card-lvl-4:hover{
-            --card-glow-alpha: 0.4;
-            --card-border-alpha: 0.75;
-            transform: translateY(-5px) scale(1.015);
-        }
+@media (hover: hover) {
+    .spell-card-lvl-4:hover{
+        --card-glow-alpha: 0.4;
+        --card-border-alpha: 0.75;
+        transform: translateY(-3px);
+    }
+}
 
 /* Lvl 5: Legendary (Shiny, strong tint, animated reflection) */
         .spell-card-lvl-5{
@@ -115,24 +164,34 @@
             border-radius: 50%;
         }
 
-.spell-card-lvl-5:hover{
-            --card-glow-alpha: 0.6;
-            --card-border-alpha: 1;
-            transform: translateY(-6px) scale(1.02);
-            background: linear-gradient(135deg, rgba(var(--spell-rgb), 0.25) 0%, rgba(255, 255, 255, 0.05) 100%);
-        }
+@media (hover: hover) {
+    .spell-card-lvl-5:hover{
+        --card-glow-alpha: 0.6;
+        --card-border-alpha: 1;
+        transform: translateY(-3px);
+        background: linear-gradient(135deg, rgba(var(--spell-rgb), 0.25) 0%, rgba(255, 255, 255, 0.05) 100%);
+    }
+}
 
 .spell-card-header{
             display: flex;
             justify-content: space-between;
-            align-items: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+.spell-card-header > div:first-child {
+            min-width: 0;
+            flex: 1 1 auto;
         }
 
 .spell-name{
             font-family: 'Outfit', sans-serif;
-            font-size: 1.2rem;
+            font-size: clamp(1.05rem, 0.98rem + 0.35vw, 1.2rem);
             font-weight: 600;
             color: var(--primary);
+            overflow-wrap: break-word;
         }
 
 .badge{
@@ -157,10 +216,11 @@
         }
 
 .spell-meta{
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             color: var(--text-muted);
             display: flex;
             gap: 1rem;
+            font-variant-numeric: tabular-nums;
         }
 
 .spell-effects-summary{
@@ -170,6 +230,33 @@
             display: flex;
             flex-direction: column;
             gap: 0.4rem;
+        }
+
+.spell-effects-summary.is-compact {
+            gap: 0.32rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+.spell-effects-summary.is-compact .effect-line {
+            font-size: 0.78rem;
+            line-height: 1.35;
+            gap: 0.3rem;
+        }
+
+.spell-effects-summary.is-compact .effect-line.is-compact-line {
+            display: flex;
+            align-items: flex-start;
+            flex-wrap: nowrap;
+            gap: 0.3rem;
+        }
+
+.spell-effects-summary.is-compact .eff-line-body {
+            line-height: 1.35;
+            overflow-wrap: break-word;
+        }
+
+.spell-effects-summary.is-compact .eff-line-body > * {
+            vertical-align: baseline;
         }
 
 .effect-line {
@@ -255,6 +342,7 @@
 }
 
 .spell-card.is-locked {
+    grid-column: span 1;
     opacity: 0.6;
     filter: grayscale(60%);
     pointer-events: none;
@@ -458,4 +546,97 @@
 
 .origin-filter-btn-icon {
     font-size: 1.1em;
+}
+
+.spell-unlocked-filter {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.5rem;
+    background: rgba(15, 23, 42, 0.8);
+    color: #cbd5e1;
+    cursor: pointer;
+    transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.spell-unlocked-filter-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.spell-unlocked-filter:hover {
+    border-color: rgba(52, 211, 153, 0.35);
+    background: rgba(30, 41, 59, 0.9);
+}
+
+.spell-unlocked-filter:focus-within {
+    outline: 2px solid rgba(52, 211, 153, 0.65);
+    outline-offset: 2px;
+}
+
+.spell-unlocked-filter.is-active {
+    border-color: rgba(52, 211, 153, 0.48);
+    background: rgba(16, 185, 129, 0.12);
+    color: #a7f3d0;
+    box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.08);
+}
+
+.spell-unlocked-filter-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+    transition: transform 180ms ease;
+}
+
+.spell-unlocked-filter-icon-open,
+.spell-unlocked-filter.is-active .spell-unlocked-filter-icon-locked {
+    display: none;
+}
+
+.spell-unlocked-filter.is-active .spell-unlocked-filter-icon-open {
+    display: inline-flex;
+    transform: scale(1.05);
+}
+
+@media (max-width: 640px) {
+    .spell-unlocked-filter {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+
+    .spell-type-filter-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .filter-search-input {
+        font-size: max(1rem, 0.9rem) !important;
+        min-block-size: 44px;
+    }
+}
+
+@media (max-width: 480px) {
+    .spell-card {
+        padding: 0.9rem;
+        gap: 0.65rem;
+    }
+}
+
+@media (pointer: coarse) {
+    .origin-filter-btn {
+        min-block-size: 38px;
+        padding: 0.35rem 0.7rem;
+    }
 }

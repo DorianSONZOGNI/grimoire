@@ -196,6 +196,19 @@ async function main() {
       fkRes.rows.map((r) => ({ child: r.child_table, parent: r.parent_table }))
     );
 
+    const pkRes = await pgClient.query(`
+      SELECT cls.relname AS table_name,
+             array_agg(att.attname::text ORDER BY k.ord) AS pk_cols
+      FROM pg_constraint con
+      JOIN pg_class cls ON con.conrelid = cls.oid
+      JOIN pg_namespace ns ON cls.relnamespace = ns.oid
+      JOIN unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord) ON true
+      JOIN pg_attribute att ON att.attrelid = cls.oid AND att.attnum = k.attnum
+      WHERE con.contype = 'p' AND ns.nspname = 'public'
+      GROUP BY cls.relname
+    `);
+    const pkColsByTable = new Map(pkRes.rows.map((r) => [r.table_name, r.pk_cols]));
+
     // 2. Introspection MySQL
     const [mysqlTablesRows] = await mysqlConn.query(
       `SELECT TABLE_NAME AS tableName FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'`
@@ -254,16 +267,41 @@ async function main() {
       }
 
       // Conversion et validation mémoire (exécutée même en --dry-run !)
-      const convertedRows = rows.map((r) =>
+      let finalRows = rows.map((r) =>
         mappedCols.map((c) => convertValue(r[c.mysqlCol], c.dataType))
       );
 
-      if (modeExecute && convertedRows.length > 0) {
+      // Détection et fusion des doublons éventuels sur la PK PostgreSQL (ex: ElementCollection MySQL sans PK)
+      let dupCount = 0;
+      const pkCols = pkColsByTable.get(pgTable) || [];
+      const pkIndices = pkCols.map((pk) => mappedCols.findIndex((c) => c.pgCol === pk));
+      if (pkIndices.length > 0 && pkIndices.every((idx) => idx >= 0)) {
+        const valueColIdx = mappedCols.findIndex(
+          (c, idx) => !pkIndices.includes(idx) && (c.dataType === 'integer' || c.dataType === 'bigint' || c.dataType === 'smallint')
+        );
+        const byPk = new Map();
+        for (const rowVals of finalRows) {
+          const pkKey = JSON.stringify(pkIndices.map((idx) => rowVals[idx]));
+          const existing = byPk.get(pkKey);
+          if (!existing) {
+            byPk.set(pkKey, rowVals);
+          } else {
+            dupCount++;
+            if (valueColIdx >= 0 && Number(rowVals[valueColIdx] ?? 0) > Number(existing[valueColIdx] ?? 0)) {
+              byPk.set(pkKey, rowVals);
+            }
+            console.warn(`[WARN] ${pgTable}: doublon sur PK (${pkCols.join(', ')}) = ${pkKey} (fusionné)`);
+          }
+        }
+        finalRows = [...byPk.values()];
+      }
+
+      if (modeExecute && finalRows.length > 0) {
         const colListSql = mappedCols.map((c) => quoteIdent(c.pgCol)).join(', ');
         const maxRowsPerBatch = Math.max(1, Math.min(250, Math.floor(30000 / mappedCols.length)));
 
-        for (let offset = 0; offset < convertedRows.length; offset += maxRowsPerBatch) {
-          const batch = convertedRows.slice(offset, offset + maxRowsPerBatch);
+        for (let offset = 0; offset < finalRows.length; offset += maxRowsPerBatch) {
+          const batch = finalRows.slice(offset, offset + maxRowsPerBatch);
           const params = [];
           const valueClauses = batch.map((rowVals) => {
             const placeholders = rowVals.map((v) => {
@@ -280,11 +318,15 @@ async function main() {
         }
       }
 
+      const notes = [];
+      if (skippedCols.length) notes.push(`Ignoré: ${skippedCols.join(',')}`);
+      if (dupCount > 0) notes.push(`Doublons PK fusionnés: ${dupCount}`);
+
       summary.push({
         table: pgTable,
         mysqlRows: rows.length,
-        migratedRows: convertedRows.length,
-        note: skippedCols.length ? `Ignoré: ${skippedCols.join(',')}` : 'OK',
+        migratedRows: finalRows.length,
+        note: notes.length ? notes.join(' | ') : 'OK',
       });
     }
 
@@ -314,8 +356,8 @@ async function main() {
         if (!mysqlTableByLower.has(item.table.toLowerCase())) continue;
         const countRes = await pgClient.query(`SELECT COUNT(*)::int AS cnt FROM ${quoteIdent(item.table)}`);
         const pgCount = countRes.rows[0].cnt;
-        if (pgCount !== item.mysqlRows) {
-          throw new Error(`Écart de lignes sur ${item.table} : MySQL=${item.mysqlRows} vs PostgreSQL=${pgCount}`);
+        if (pgCount !== item.migratedRows) {
+          throw new Error(`Écart de lignes sur ${item.table} : attendu=${item.migratedRows} vs PostgreSQL=${pgCount}`);
         }
       }
 
