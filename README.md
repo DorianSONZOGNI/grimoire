@@ -17,7 +17,7 @@
 | Runtime Backend | Java | 21 |
 | Framework Backend | Spring Boot | 3.4.4 |
 | ORM | Hibernate / JPA | (via `spring-boot-starter-data-jpa`) |
-| BDD | MySQL | 8.0 |
+| BDD | PostgreSQL | 16 |
 | Sécurité | Spring Security + JWT (`jjwt`) | 0.11.5 |
 | Mapping | MapStruct + Mappers Spring | 1.6.3 |
 | Sérialisation | Jackson + `jackson-datatype-hibernate6` | — |

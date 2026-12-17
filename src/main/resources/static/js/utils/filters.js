@@ -1,6 +1,6 @@
 import { state } from './state.js';
 
-import { renderFilteredSpells } from '../pages/grimoire.js?v=1786180000244';
+import { renderFilteredSpells } from '../pages/grimoire.js?v=1786180000247';
 
 export function getVoieButtonColor(v) {
     const vNom = (v ? (typeof v === 'string' ? v : (v.nom || v.name || '')) : '').toLowerCase();
@@ -59,6 +59,8 @@ export function resetFilters() {
 
     const search = document.getElementById('filterSearch');
     if (search) search.value = '';
+    const unlockedOnly = document.getElementById('filterUnlockedOnly');
+    if (unlockedOnly) unlockedOnly.checked = false;
     const effect = document.getElementById('filterEffect');
     if (effect) {
         effect.value = 'ALL';

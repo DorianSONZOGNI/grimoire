@@ -39,35 +39,48 @@ public class DataInitializerService {
         private final generation.grimoire.repository.EquipmentRepository equipmentRepository;
         private final generation.grimoire.repository.AlchemyRecipeRepository alchemyRecipeRepository;
         private final generation.grimoire.repository.PersonnageRepository personnageRepository;
-        private final jakarta.persistence.EntityManager entityManager;
         private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
         @jakarta.annotation.PostConstruct
         public void migrateLegacyAnomalieTypes() {
                 try {
-                        List<String> tables = jdbcTemplate.queryForList(
-                                        "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'anomalie' LIMIT 1",
-                                        String.class);
-                        if (tables.isEmpty()) {
+                        Boolean hasTable = jdbcTemplate.execute((java.sql.Connection conn) -> {
+                                String catalog = conn.getCatalog();
+                                String schema = conn.getSchema();
+                                var meta = conn.getMetaData();
+                                try (var rs = meta.getTables(catalog, schema, "anomalie", new String[]{"TABLE"})) {
+                                        if (rs.next()) return true;
+                                }
+                                try (var rs = meta.getTables(catalog, schema, "ANOMALIE", new String[]{"TABLE"})) {
+                                        return rs.next();
+                                }
+                        });
+                        if (!Boolean.TRUE.equals(hasTable)) {
                                 return;
                         }
-                        String tableName = tables.get(0);
-                        Integer colCount = jdbcTemplate.queryForObject(
-                                        "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'is_magic_object'",
-                                        Integer.class,
-                                        tableName);
-                        if (colCount != null && colCount > 0) {
+                        Boolean hasLegacyCol = jdbcTemplate.execute((java.sql.Connection conn) -> {
+                                String catalog = conn.getCatalog();
+                                String schema = conn.getSchema();
+                                var meta = conn.getMetaData();
+                                try (var rs = meta.getColumns(catalog, schema, "anomalie", "is_magic_object")) {
+                                        if (rs.next()) return true;
+                                }
+                                try (var rs = meta.getColumns(catalog, schema, "ANOMALIE", "IS_MAGIC_OBJECT")) {
+                                        return rs.next();
+                                }
+                        });
+                        if (Boolean.TRUE.equals(hasLegacyCol)) {
                                 int updated = jdbcTemplate.update(
-                                                "UPDATE `" + tableName + "` SET anomalie_type = CASE " +
+                                                "UPDATE anomalie SET anomalie_type = CASE " +
                                                 "WHEN anomalie_type IN ('CATALYSEUR', 'EVEIL') THEN anomalie_type " +
-                                                "WHEN is_magic_object = 0 THEN 'MATERIAU' " +
+                                                "WHEN is_magic_object = FALSE THEN 'MATERIAU' " +
                                                 "ELSE 'MAGIQUE' END " +
                                                 "WHERE anomalie_type = 'STANDARD' OR anomalie_type IS NULL OR anomalie_type = ''");
-                                jdbcTemplate.execute("ALTER TABLE `" + tableName + "` DROP COLUMN is_magic_object");
+                                jdbcTemplate.execute("ALTER TABLE anomalie DROP COLUMN is_magic_object");
                                 log.info("Migration anomalie_type effectuée ({} lignes mises à jour, colonne is_magic_object supprimée).", updated);
                         } else {
                                 int updated = jdbcTemplate.update(
-                                                "UPDATE `" + tableName + "` SET anomalie_type = 'MAGIQUE' " +
+                                                "UPDATE anomalie SET anomalie_type = 'MAGIQUE' " +
                                                 "WHERE anomalie_type = 'STANDARD' OR anomalie_type IS NULL OR anomalie_type = ''");
                                 if (updated > 0) {
                                         log.info("Migration anomalie_type STANDARD -> MAGIQUE ({} lignes).", updated);
@@ -78,18 +91,28 @@ public class DataInitializerService {
                 }
         }
 
+        @org.springframework.core.annotation.Order(0)
+        @EventListener(ApplicationReadyEvent.class)
+        public void runLegacyAchievementFixes() {
+                String[] statements = {
+                        "UPDATE user_achievement SET achievement_code = 'MALEDICTION' WHERE achievement_code = 'CURIEUX'",
+                        "UPDATE app_user SET active_title = 'L''imprononçable' WHERE active_title = 'Le Curieux'",
+                        "UPDATE user_achievement SET notified = TRUE WHERE notified IS NULL",
+                        "UPDATE user_custom_achievement SET notified = TRUE WHERE notified IS NULL"
+                };
+                for (String sql : statements) {
+                        try {
+                                jdbcTemplate.update(sql);
+                        } catch (Exception e) {
+                                log.debug("Migration achievement update ignorée ({}): {}", sql, e.getMessage());
+                        }
+                }
+        }
+
         @org.springframework.core.annotation.Order(1)
         @EventListener(ApplicationReadyEvent.class)
         @Transactional
         public void initStandardEntities() {
-                try {
-                        entityManager.createNativeQuery("UPDATE user_achievement SET achievement_code = 'MALEDICTION' WHERE achievement_code = 'CURIEUX'").executeUpdate();
-                        entityManager.createNativeQuery("UPDATE app_user SET active_title = 'L''imprononçable' WHERE active_title = 'Le Curieux'").executeUpdate();
-                        entityManager.createNativeQuery("UPDATE user_achievement SET notified = true WHERE notified IS NULL").executeUpdate();
-                        entityManager.createNativeQuery("UPDATE user_custom_achievement SET notified = true WHERE notified IS NULL").executeUpdate();
-                } catch (Exception e) {
-                        log.debug("Migration achievement updates skipped: {}", e.getMessage());
-                }
 
                 log.info("Initialisation des entités de référence (Voies, Spiritualités)...");
 
